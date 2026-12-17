@@ -33,12 +33,21 @@ import subprocess
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SD = os.environ.get("SITTING_DUCK", os.path.expanduser("~/Projects/sitting_duck"))
+# The PIN. An unset SITTING_DUCK used to fall back to a live ~/Projects/sitting_duck checkout,
+# whose build and macros move under us. The default is now the pinned snapshot folder
+# (ASTCSS_PIN overrides where it lives); SITTING_DUCK may point at any copy of it.
+PIN = os.environ.get("ASTCSS_PIN", os.path.join(HERE, "workspace/engine/sd-v1.18.4-community"))
+# The community registry build of sitting_duck v1.18.4, on the DuckDB v2.0.0 CLI. A path is not
+# an identity: this is the content hash the extension must have, and _assert_pinned_engine()
+# checks it for EVERY engine path, so a copy of the pin passes and anything else stops scoring.
+# Set it to None only to retire the check deliberately.
+PIN_EXT_SHA256 = "f8c0e70e1ea280410b0ef498bcdfccd2c83da3bd9843089ce14046b67477c8f0"
+SD = os.environ.get("SITTING_DUCK", PIN)
 CLI = os.path.join(SD, "build/release/duckdb")
 EXT = os.path.join(SD, "build/release/extension/sitting_duck/sitting_duck.duckdb_extension")
-MACROS = os.environ.get(
-    "ASTCSS_MACROS",
-    os.path.join(SD, "trees/fix/127-combinator-steps/src/sql_macros/css_selectors.sql"))
+# v1.18.4 carries the selector macros inside the extension, so the pin's macros file is EMPTY and
+# the `.read` of it is a no-op. ASTCSS_MACROS overrides it for a cross-engine probe.
+MACROS = os.environ.get("ASTCSS_MACROS", os.path.join(PIN, "css_selectors-v1.18.4.sql"))
 
 FIXTURES = {
     "py-variety": "fixtures/py-variety/*.py",
@@ -75,6 +84,22 @@ def engine_identity():
             "macros_sha256": _sha256_file(MACROS) if os.path.exists(MACROS) else None}
 
 
+@functools.lru_cache(maxsize=1)
+def _assert_pinned_engine():
+    """Refuse to execute on anything but the declared pin, by extension content hash.
+
+    Applies whatever SITTING_DUCK points at: a copy of the pin has the same hash and passes."""
+    if not PIN_EXT_SHA256:
+        return
+    got = _sha256_file(EXT) if os.path.exists(EXT) else None
+    if got != PIN_EXT_SHA256:
+        raise RuntimeError(
+            "pinned engine mismatch -- refusing to execute\n"
+            "  extension: %s\n  sha256   : %s\n  expected : %s\n"
+            "Point SITTING_DUCK at the pinned engine, or update PIN_EXT_SHA256 together with "
+            "every frozen reference it would change." % (EXT, got, PIN_EXT_SHA256))
+
+
 def _table(fixture):
     return "fx_" + fixture.replace("-", "_")
 
@@ -91,6 +116,7 @@ def _run_script(lines, timeout=None):
     # kernel OOM-killed the run. With a cap, a runaway selector query fails as that query's error.
     limits = ["SET memory_limit='%s';" % os.environ.get("ASTCSS_DUCKDB_MEMORY", "6GB"),
               "SET threads=%d;" % int(os.environ.get("ASTCSS_DUCKDB_THREADS", "4"))]
+    _assert_pinned_engine()
     script = "\n".join(["LOAD '%s';" % _q(EXT)] + limits + [".read %s" % MACROS,
                         ".mode list", ".headers off"] + lines) + "\n"
     out = subprocess.run([CLI, "-unsigned", "-noheader"], input=script,
@@ -293,6 +319,7 @@ def execute(queries):
 
     ASTCSS_EXEC_JOBS=N splits the remaining queries across N CLI processes; sharding is
     near-linear. Each shard parses its own fixtures; results are identical to a single process."""
+    _assert_pinned_engine()
     cache = _ResultCache() if os.environ.get("ASTCSS_ENGINE_CACHE", "1") != "0" else None
     res, first, todo = {}, {}, []
     for qid, fx, sel in queries:
