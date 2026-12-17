@@ -65,6 +65,12 @@ def load_pairs():
     for kind in kinds:
         for path in sorted(glob.glob(os.path.join(root, "%s-*.jsonl" % kind))):
             pairs.extend(json.loads(line) for line in open(path) if line.strip())
+    # A retired pair's reference is known stale (or its text ambiguous): it must leave every
+    # count and denominator, in every run. accepted-*.jsonl keeps the old row for the record.
+    retired_path = os.path.join(root, "retired.jsonl")
+    if os.path.exists(retired_path):
+        retired = {json.loads(line)["id"] for line in open(retired_path) if line.strip()}
+        pairs = [p for p in pairs if p["id"] not in retired]
     return pairs
 
 
@@ -427,6 +433,13 @@ def score(rows, pairs_by_id):
         r["exec_match"] = r["executes"] and V._digest(res["nodes"]) == p["reference"]["sha256"]
         r["exact"] = r.get("prediction") == p["css"]
         out.append(r)
+    # Invariant: the reference selector itself must execute to the reference digest. An exact
+    # answer that does not match means the reference is stale (the engine moved), not that the
+    # model was wrong; scoring it as a miss silently capped every published match figure.
+    stale = sorted({r["id"] for r in out if r["exact"] and not r["exec_match"]})
+    if stale:
+        raise RuntimeError("stale reference: exact answer but no exec match for %d pair(s): %s. "
+                           "Retire and re-mint them (pairs/retired.jsonl)." % (len(stale), ", ".join(stale)))
     return out
 
 
@@ -475,7 +488,15 @@ def rescore(out_dir, pairs_by_id):
         k = (r["model"], r["id"])
         if k not in latest or not r.get("error") or latest[k].get("error"):
             latest[k] = r
-    scored = score(list(latest.values()), pairs_by_id)
+    # Runs made before a retirement hold answers for ids the suite no longer has. Drop them and
+    # say how many: a silently shrinking denominator would flatter every earlier arm.
+    kept, dropped = [], []
+    for r in latest.values():
+        (kept if r["id"] in pairs_by_id else dropped).append(r)
+    if dropped:
+        print("skipped %d answer(s) for pairs retired from this suite: %s" % (
+            len(dropped), ", ".join(sorted({r["id"] for r in dropped}))))
+    scored = score(kept, pairs_by_id)
     meta_path = os.path.join(out_dir, "meta.json")
     meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
     leaked = set(meta.get("leaked_ids") or [])
