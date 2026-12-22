@@ -66,6 +66,12 @@ def load_pairs():
     for kind in kinds:
         for path in sorted(glob.glob(os.path.join(root, "%s-*.jsonl" % kind))):
             pairs.extend(json.loads(line) for line in open(path) if line.strip())
+    # A retired pair's reference is known stale: it must leave every count and denominator, even
+    # if an accepted-*.jsonl still holds the old row.
+    retired_path = os.path.join(root, "retired.jsonl")
+    if os.path.exists(retired_path):
+        retired = {json.loads(line)["id"] for line in open(retired_path) if line.strip()}
+        pairs = [p for p in pairs if p["id"] not in retired]
     # Tier is an int. A hand-written batch once carried "5" as a STRING, and the two forms
     # are not the same key: sample() raised TypeError comparing them (the lucky outcome),
     # while the by_tier table would have silently reported T5 and T"5" as separate columns
@@ -441,6 +447,13 @@ def score(rows, pairs_by_id):
         r["exec_match"] = r["executes"] and V._digest(res["nodes"]) == p["reference"]["sha256"]
         r["exact"] = r.get("prediction") == p["css"]
         out.append(r)
+    # Invariant: the reference selector must execute to the reference digest. An exact answer that
+    # does not match means the reference is stale (the engine moved), not that the model was wrong;
+    # scoring it as a miss silently caps every match figure.
+    stale = sorted({r["id"] for r in out if r["exact"] and not r["exec_match"]})
+    if stale:
+        raise RuntimeError("stale reference: exact answer but no exec match for %d pair(s): %s. "
+                           "Retire and re-mint them (pairs/retired.jsonl)." % (len(stale), ", ".join(stale)))
     return out
 
 

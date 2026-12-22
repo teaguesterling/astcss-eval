@@ -20,8 +20,7 @@ pilot.py answers most relaxation and distractor checks from oracle.py instead, s
 batch reaches the engine with roughly one query per pair.
 
 Engine: see memory `astcss-eval-verifier-runtime`. The PR #129 selector macros now ship
-INSIDE the extension, so the pinned engine loads no external macros file -- the override
-exists only for cross-engine probes. engine_identity() records exactly what was used, and
+INSIDE the extension, so the pinned engine loads no external macros file. engine_identity() records exactly what was used, and
 _assert_pinned_engine() refuses to execute on anything but the declared pin; store the
 identity with every verified batch.
 """
@@ -37,7 +36,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The PIN. An unset SITTING_DUCK used to fall back to the live ~/Projects/sitting_duck
 # checkout, whose build and macros move under us -- that default silently invalidated
 # three measurements (two engines compared as one). The default is now the pinned
-# snapshot; the env var still overrides it for deliberate cross-engine probes.
+# snapshot; the env var may point at a copy, whose extension must have the pinned hash. A
+# deliberate cross-engine probe must also change PIN_EXT_SHA256.
 PIN = "/srv/logical/workspace/home/teague/Projects/astcss-eval/workspace/engine/sd-v1.18.4-community"
 # The community registry build of sitting_duck v1.18.4, on the DuckDB v2.0.0 (Cyanoptera,
 # d54cbbe3df) CLI. A path and an mtime are not an identity: this is the content hash the engine
@@ -127,16 +127,16 @@ def _assert_pinned_engine():
 
     _engine_key() already keys the result cache on the binaries' contents, so a swapped engine
     cannot serve a stale cached row. It cannot stop a swapped engine from MINTING a reference,
-    which is how a frozen reference ends up irreproducible. This gate does. A deliberate probe
-    sets SITTING_DUCK, which is not the pin, and is left alone."""
-    if SD != PIN or not PIN_EXT_SHA256:
+    which is how a frozen reference ends up irreproducible. This gate does. It applies to
+    every engine path, SITTING_DUCK included: a copy of the pin has the same hash and passes."""
+    if not PIN_EXT_SHA256:
         return
     got = _sha256_file(EXT) if os.path.exists(EXT) else None
     if got != PIN_EXT_SHA256:
         raise RuntimeError(
             "pinned engine mismatch -- refusing to execute\n"
             "  extension: %s\n  sha256   : %s\n  expected : %s\n"
-            "Set SITTING_DUCK for a deliberate cross-engine probe, or update PIN_EXT_SHA256 "
+            "Point SITTING_DUCK at a copy of the pinned engine, or update PIN_EXT_SHA256 "
             "together with every frozen reference it would change." % (EXT, got, PIN_EXT_SHA256))
 
 
