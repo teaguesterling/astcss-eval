@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preparing a fine-tune</title>
+<meta name="claude:search" content="An interactive primer on preparing a language model fine-tune, for adults. You turn an adapter up and down on a tiny working model, choose training data and train it in the page, sort good training rows from bad ones, multiply a low-rank adapter by hand, and fill in a preparation checklist. Deep blue and gold, with a network diagram on top. Also known as a LoRA tutorial, QLoRA explainer, or fine-tuning course.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="band hero">
+  <div class="intro">
+    <h1>Preparing a fine-tune</h1>
+    <p class="lede">Most of the work happens before you press train. This primer covers that work, then opens up the adapter that does the learning.</p>
+    <p>The picture is a real model, only very small. It was trained on English. Then a <b class="gold">gold adapter</b> taught it to answer in a language it had never seen: code selectors such as <code>.call</code>. Slide the adapter up and down.</p>
+  </div>
+  <div class="ctl">
+    <div class="control">
+      <label for="dial">Adapter strength <output id="dialOut" class="num"></output></label>
+      <input type="range" id="dial" min="0" max="300" step="5" value="0" list="dialTicks">
+      <datalist id="dialTicks"><option value="0"></option><option value="100"></option><option value="300"></option></datalist>
+      <div class="ends"><span>Off</span><span>As trained</span><span>Three times</span></div>
+    </div>
+    <div class="chips" id="asks" role="group" aria-label="Request to send to the toy model"></div>
+  </div>
+  <figure class="net">
+    <svg id="net" role="img" aria-label="The toy model's network. Signals run from the request on the left to the possible answers on the right."></svg>
+    <figcaption id="netSay" aria-live="polite"></figcaption>
+  </figure>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#prompt">Prompt first</a><a href="#row">One row</a><a href="#data">Choose data</a><a href="#gate">Check rows</a><a href="#adapter">The adapter</a><a href="#seeds">Run it again</a><a href="#sheet">Prep sheet</a>
+</nav>
+
+<main>
+<section class="band" id="prompt">
+  <h2>See how far a prompt gets you</h2>
+  <div class="two">
+    <div>
+      <p>The astcss project trained small Qwen models to turn a plain question into a code selector. The selector language was made up, so no model had read about it. The first fix was a one-page description of the language, sent along with every question. Below it’s called the card.</p>
+      <p>Try all the combinations. They are measured scores on the same 108 questions, one run each.</p>
+      <div class="control"><span class="label" id="lsize">Model size, in parameters</span><div class="seg" id="size" role="group" aria-labelledby="lsize"></div></div>
+      <div class="control"><span class="label" id="lcard">Send the card?</span><div class="seg" id="card" role="group" aria-labelledby="lcard"></div></div>
+      <div class="control"><span class="label" id="ltuned">Fine-tuned?</span><div class="seg" id="tuned" role="group" aria-labelledby="ltuned"></div></div>
+    </div>
+    <div class="panel" aria-live="polite">
+      <div class="big num" id="pScore"></div>
+      <div class="bar"><i id="pBar"></i></div>
+      <p id="pSay"></p>
+    </div>
+  </div>
+  <p class="take">Write the prompt first and record its score. It costs an afternoon, it may be enough, and it gives you the number that training has to beat.</p>
+</section>
+
+<section class="band alt" id="row">
+  <h2>Look at one whole row before you train on a thousand</h2>
+  <div class="two">
+    <div>
+      <p>A training row is a prompt with its right answer attached. The model reads it as tokens, which are words or pieces of words. It reads all of them, but only the answer is graded.</p>
+      <ul class="key">
+        <li><i class="k1"></i><b>Instructions</b> <span class="num">about 1,435 tokens</span></li>
+        <li><i class="k2"></i><b>The request</b> <span class="num">about 29</span></li>
+        <li><i class="k3"></i><b>The answer</b> <span class="num">about 7</span></li>
+      </ul>
+      <p>Training scripts cut long rows to a maximum length. This one cuts from the front, so that it never loses the answer. Move the limit and watch what goes missing.</p>
+      <div class="control">
+        <label for="cap">Maximum length <output id="capOut" class="num"></output></label>
+        <input type="range" id="cap" min="256" max="2048" step="64" value="1024">
+      </div>
+    </div>
+    <figure>
+      <canvas id="tok" role="img" aria-label="One dot for each token of a training row. Dots that are cut off are faded."></canvas>
+      <figcaption id="capSay" aria-live="polite"></figcaption>
+    </figure>
+  </div>
+  <div class="story"><h3>What happened in astcss</h3>
+    <p>One experiment ran with the limit at 1,024. Every one of its 11,550 rows lost the start of its instructions, and nothing raised an error. The log did say “median 1024 tokens, max 1024”, and a median equal to the limit is the giveaway. With the limit at 2,048 the score rose from 47% to 54%, one run each, on a harder test than the one above. The cut explained those seven points and nothing more.</p>
+  </div>
+  <p class="take">Print one row exactly as the model will see it, after the cut. Then send the same prompt when you use the model: the 0.8B trained with its card scored 81% with it and 0% without.</p>
+</section>
+
+<section class="band" id="data">
+  <h2>Choose the data, then let someone else write the test</h2>
+  <p class="wide">Now train the toy model yourself. It has eight kinds of code to learn, and it really does learn them, here in the page. Each press trains it five times, with a new random draw of rows and starting numbers each time, and gives it two tests. <b>Can you get the average on the second test above 75?</b></p>
+  <div class="two bench">
+    <div>
+      <div class="control"><span class="label" id="lcov">Kinds of code covered</span><div class="seg" id="coverage" role="group" aria-labelledby="lcov"></div></div>
+      <div class="control"><span class="label" id="lword">Ways of asking</span><div class="seg" id="wording" role="group" aria-labelledby="lword"></div></div>
+      <div class="control"><span class="label" id="lrows">Training rows</span><div class="seg" id="rows" role="group" aria-labelledby="lrows"></div></div>
+      <div class="control"><span class="label" id="lwrong">Rows with a wrong answer</span><div class="seg" id="wrong" role="group" aria-labelledby="lwrong"></div></div>
+      <button class="go" id="train">Train it five times</button>
+    </div>
+    <div class="panel">
+      <h3>Your own test</h3><p class="small">New names, same author and same phrasing as the training rows</p>
+      <div class="strip" id="ownStrip"></div>
+      <h3>Someone else’s test</h3><p class="small">All eight kinds, asked in words you never used</p>
+      <div class="strip" id="freshStrip"></div>
+      <p id="benchSay" aria-live="polite"></p>
+      <p class="small">Filled dots are the five runs. <span id="ringSay"></span></p>
+    </div>
+    <div class="chosen"><h3>Some of the rows you chose</h3><ul class="samples" id="samples"></ul></div>
+  </div>
+  <div class="story"><h3>What happened in astcss</h3>
+    <ul>
+      <li><b>Same author.</b> The first hard test came from the process that wrote the training rows. When its questions were reworded, two models each lost about 20 points. On questions written fresh, rewording cost 0 and 4 points.</li>
+      <li><b>Missing features.</b> The training rows covered about half of the selector language. Adding 491 examples from the missing half took a test of those features from 11% to 85%, averaged over six runs.</li>
+      <li><b>Saying no.</b> Asked 33 questions that had no answer, the model made one up 33 times. After 553 example refusals were added it declined 26 of them, and refused none of the 16 ordinary questions mixed in. That was one run.</li>
+    </ul>
+  </div>
+  <p class="take">Have the test written by somebody who hasn’t seen the training rows, and finish it before the first run. Then list what the model must handle and count the rows for each item.</p>
+</section>
+
+<section class="band alt" id="gate">
+  <h2>Would you let this row in?</h2>
+  <div class="two">
+    <div>
+      <p>These six rows were really proposed for astcss. A program ran each answer on real code and checked it. Look at the evidence and make the call yourself. In the answers, <code>:has()</code> means “contains”.</p>
+      <p>The checker asked four things:</p>
+      <ul class="rules"><li>Does every part of the answer change what it finds?</li><li>Does the near miss, a wrong answer that looks right, find something else?</li><li>Is the answer already in the test?</li><li>Do the three wordings differ? A name like memcpy has to repeat. The idea around it shouldn’t.</li></ul>
+      <p>A bad row does harm quietly: the training loss goes down either way.</p>
+      <p class="tally num" id="tally" aria-live="polite"></p>
+    </div>
+    <div class="panel" id="gateCard"></div>
+  </div>
+  <p class="take">If a program can check an answer, let it check all of them. If only people can, have two people label the same fifty rows and compare.</p>
+</section>
+
+<section class="band" id="adapter">
+  <h2>What an adapter is</h2>
+  <p class="wide">A model’s layers are grids of numbers, called weights. Full fine-tuning lets every number move. An adapter leaves the grid <b>W</b> alone and learns a change to add on top. The change is built from two thin grids, <b>B</b> and <b>A</b>. The method is called LoRA, for low-rank adaptation.</p>
+  <p class="formula num">new weights = W + strength × B × A</p>
+  <p class="wide">The strength is a setting you choose before training. Tools ask for it as <code>alpha</code> and divide by the rank, so astcss, with 32 and 16, used 2. The slider at the top of this page multiplies it afterwards.</p>
+  <p class="jump"><a href="#hands">Multiply one</a><a href="#count">Count</a><a href="#why">Why it’s enough</a><a href="#zero">Starting at zero</a><a href="#fold">Folding it in</a><a href="#qlora">QLoRA</a></p>
+
+  <div class="two step">
+    <div>
+      <h3 id="hands">Multiply one by hand</h3>
+      <p>Tap the gold numbers to change them. Tap any cell inside to see its sum. With rank 1, every row of the result is the same row A, scaled by one number from B. Eight numbers fill sixteen cells, but only with simple patterns. Rank 2 adds a second pattern on top.</p>
+      <div class="control"><span class="label" id="lhand">Rank</span><div class="seg" id="handRank" role="group" aria-labelledby="lhand"></div></div>
+      <p id="handSay" class="num" aria-live="polite"></p>
+    </div>
+    <figure><div class="hand" id="hand"></div><figcaption>B × A fills the middle. Blue cells raise a weight and rust cells lower it.</figcaption></figure>
+  </div>
+
+  <div class="two step">
+    <div>
+      <h3 id="count">Count what you saved</h3>
+      <p>At four numbers wide, rank 2 saves nothing. Real layers are much wider, and the grid grows with the square of the width while B and A grow in step with it.</p>
+      <div class="control"><span class="label" id="lwidth">Layer width</span><div class="seg" id="width" role="group" aria-labelledby="lwidth"></div></div>
+      <div class="control"><span class="label" id="lrank">Rank</span><div class="seg" id="rank" role="group" aria-labelledby="lrank"></div></div>
+      <p id="countSay" aria-live="polite"></p>
+      <p>The astcss 0.8B used rank 16. It trained 10.8 million numbers and left the rest alone, about 1.4% of the model. The share isn’t the same as above because parts such as the word table get no adapter, and real grids come in several shapes.</p>
+    </div>
+    <figure><svg id="area" role="img" aria-label="The full grid as a blue square, with B as a gold column and A as a gold row, drawn to scale."></svg><figcaption>Drawn to scale, down to a hairline. Blue is the full grid, gold is B and A.</figcaption></figure>
+  </div>
+
+  <div class="two step">
+    <div>
+      <h3 id="why">Why so few numbers can be enough</h3>
+      <p>The base model already knows English, including that “routines” and “functions” are close. Fine-tuning mostly has to connect what it knows to new answers. Even when that moves the weights a lot, it moves them in only a few patterns.</p>
+      <p>You can check that on the toy. It was trained the expensive way, with every weight free to move. The change it made was then split into simple patterns, strongest first. Choose how many to keep in both layers.</p>
+      <div class="control"><label for="keep">Patterns kept <output id="keepOut" class="num"></output></label><input type="range" id="keep" min="0" max="16" step="1" value="4"></div>
+      <p id="keepSay" aria-live="polite"></p>
+      <p id="slimSay" class="strong" aria-live="polite"></p>
+    </div>
+    <figure>
+      <div class="maps"><div><svg id="mapFull" role="img" aria-label="Heatmap of the full change to the second layer"></svg><span>The full change</span></div><div><svg id="mapKeep" role="img" aria-label="Heatmap of the change rebuilt from the patterns you kept"></svg><span>What you kept</span></div></div>
+      <div class="sv" id="sv" role="img" aria-label="Strength of each of the sixteen patterns"></div>
+      <figcaption>Second layer of the toy, 16 numbers wide. Blue raises a weight and rust lowers it. The bars show how strong each pattern is.</figcaption>
+    </figure>
+  </div>
+  <p class="wide">That’s the case for adapters. An adapter only ever has a few patterns, so training spends them well. With four or fewer, it beats cutting down a full change afterwards. Researchers found something related in real language models: they could be fine-tuned while moving along a surprisingly small number of directions (<a href="https://arxiv.org/abs/2012.13255">Aghajanyan and others, 2020</a>), and LoRA was built on the idea (<a href="https://arxiv.org/abs/2106.09685">Hu and others, 2021</a>). It has limits. When a task needs a lot of new knowledge, full fine-tuning can learn more, while an adapter disturbs less of what the model could already do (<a href="https://arxiv.org/abs/2405.09673">Biderman and others, 2024</a>).</p>
+
+  <div class="two step">
+    <div>
+      <h3 id="zero">Why B starts at zero</h3>
+      <p>If B is all zeros then B × A is zero, so training starts from exactly the base model. A must not be zero as well. B’s correction is multiplied by A, and A’s by B, so two zero grids wait for each other forever.</p>
+      <div class="control"><span class="label" id="linit">Starting values</span><div class="seg" id="init" role="group" aria-labelledby="linit"></div></div>
+      <p id="initSay" aria-live="polite"></p>
+    </div>
+    <figure><svg id="loss" role="img" aria-label="Training loss by step"></svg><figcaption>How wrong the toy’s answers are at each training step. Lower is better.</figcaption></figure>
+  </div>
+
+  <div class="two step">
+    <div>
+      <h3 id="fold">Folding it back in</h3>
+      <p>Once trained, strength × B × A can be added into W for good. The result is one ordinary model with no adapter to carry around. The arithmetic is easy. Matching each adapter piece to the right layer is where it goes wrong.</p>
+      <p>Here are two merged models from astcss. Both load and both answer. One of them is the untouched base model. Which would you publish?</p>
+    </div>
+    <div class="panel" id="merge"></div>
+  </div>
+  <h3 id="qlora" class="step">QLoRA, for small graphics cards</h3>
+  <p class="wide">QLoRA squeezes the frozen grid W down to 4 bits per number to save memory and trains B and A at higher precision on top (<a href="https://arxiv.org/abs/2305.14314">Dettmers and others, 2023</a>). That’s how a 9B model fits on an 11 GB graphics card. An adapter trained that way learned to correct the squeezed weights, so score the model again after you merge it.</p>
+  <p class="take">An adapter is a simple change you can store, remove or fold in. Pick a modest rank, such as 16, and spend the time you save on the data.</p>
+</section>
+
+<section class="band alt" id="seeds">
+  <h2>Run it again before you believe it</h2>
+  <div class="two">
+    <div>
+      <p>Two recipes from astcss, tested on 320 questions about projects the model had never seen. Recipe B is recipe A plus the 491 extra examples. Each was trained six times. Only the seed changed, which is the number that sets the random choices in training.</p>
+      <p>Usually you’d run each one once and compare. Do that a few times and see which you’d pick.</p>
+      <div class="row"><button class="go" id="draw">Draw one run of each</button><button class="plain" id="reveal">Show all twelve runs</button></div>
+      <p id="drawSay" aria-live="polite"></p>
+    </div>
+    <div class="panel">
+      <h3>Recipe A</h3><div class="strip" id="aStrip"></div>
+      <h3>Recipe B</h3><div class="strip" id="bStrip"></div>
+      <p class="small">Recorded scores from the project. Rings are your earlier draws. The scale runs from 60% to 90%.</p>
+    </div>
+  </div>
+  <div class="story"><h3>What happened in astcss</h3>
+    <p>The comparisons had all used seed 18, and seed 18 turned out to be the best of the six for recipe A. Several “improvements” were smaller than the gap between two runs of the same recipe. A second pass over the data cut that spread by about 40%.</p>
+    <p>An average hides things too. The project’s test asked “take me to check_file”, and one version answered <code>.fn#take_me_to_check_file</code>. You only find that by reading the wrong answers.</p>
+  </div>
+  <p class="take">Train the same recipe at least three times before you compare it with anything. Don’t trust a difference that is smaller than the spread until more runs confirm it.</p>
+</section>
+
+<section class="band" id="sheet">
+  <h2>Your prep sheet</h2>
+  <div class="control"><label for="job">What should the model do? One sentence, with what goes in and what comes out.</label><input type="text" id="job" autocomplete="off" placeholder="Turn a lab request into a sample query"></div>
+  <ul class="checks" id="checks"></ul>
+  <div class="row"><button class="go" id="copy">Copy the sheet</button><span id="copySay" aria-live="polite"></span></div>
+  <p class="small">Your answers stay in this browser.</p>
+</section>
+</main>
+
+<footer class="band">
+  <p><b>What’s real here.</b> The toy model has 100 words and two trainable layers of 16 by 16. Its scores are computed in your browser each time, and they show how things work, not how large the effect will be for you. The astcss figures come from the project’s public <a href="https://github.com/teaguesterling/astcss-eval">lab notes and results</a>, read on December 31, 2026. Single runs are marked where they appear.</p>
+</footer>
+<script src="toy.js"></script>
+<script src="base.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

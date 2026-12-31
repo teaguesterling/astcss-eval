@@ -14,6 +14,10 @@ and the harness that scores local and cloud models on it.
 - `card.md`, `card_v2.md` — vocabulary cards used as the system prompt
 - `qualify.py` — model qualifier: Tiiny device models (NPU-yielding, one at a
   time) and Anthropic models via `claude -p`, scored by execution match
+- `docs/fine-tuning-primer/` — an interactive primer on preparing a fine-tune and how
+  a LoRA adapter works, taught with this project's results. GitHub shows only its source,
+  so clone the repo and open
+  [`index.html`](docs/fine-tuning-primer/index.html) in a browser
 - `runs/` — qualifier results (stage 1: 12 models × 40 pairs; stage 2: 4 models ×
   109 pairs × two cards)
 
