@@ -18,6 +18,9 @@ and the harness that scores local and cloud models on it.
   a LoRA adapter works, taught with this project's results. GitHub shows only its source,
   so clone the repo and open
   [`index.html`](docs/fine-tuning-primer/index.html) in a browser
+- `docs/fine-tuning-manual/` — the long version of the primer: a
+  [hands-on manual](docs/fine-tuning-manual/README.md) on fine-tuning with LoRA and QLoRA,
+  with this project, Goat and Guanaco as its three examples, and code that runs on a CPU
 - `runs/` — qualifier results (stage 1: 12 models × 40 pairs; stage 2: 4 models ×
   109 pairs × two cards)
 
