@@ -1,0 +1,8 @@
+# The versions that every script here was run with, on CPU, in December 2026.
+torch==2.16.0
+transformers==5.27.1
+peft==0.22.0
+trl==1.21.0
+datasets==5.2.0
+bitsandbytes==0.51.0
+accelerate==1.16.0
